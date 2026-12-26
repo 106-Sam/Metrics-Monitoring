@@ -8,15 +8,13 @@
 *Expected Outcome:* Successfully monitor system metrics and configure alerts.
 
 
-#### Downloading the binary
+### Setting Up the Prometheus Server
 
 ```bash
-
 wget https://github.com/prometheus/prometheus/releases/download/v3.17.0/prometheus-3.17.0.linux-amd64.tar.gz 
 
 mv prometheus-x.x.x prometheus/
 cd prometheus/
-
 ```
 #### Creating Prometheus Service
 
@@ -73,3 +71,6 @@ WantedBy=multi-user.target
 sudo systemctl daemon-reload
 sudo systemctl enable --now prometheus
 ```
+
+### Setting Up the App Server (Node Exporter Service)
+
