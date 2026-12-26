@@ -21,7 +21,7 @@ groups:
 
       - alert: HighMemoryUsage
         expr: node_memory_MemAvailable_bytes / 1e6 < 200
-        for: 45s
+        for: 45s      # stress --vm 1 --vm-bytes 650M --vm-keep --timeout 150s
         labels:
           severity: warning
         annotations:
