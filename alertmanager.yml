@@ -1,0 +1,29 @@
+global:
+  resolve_timeout: 5m
+  
+  # The default SMTP server (smarthost) and sender information
+  smtp_smarthost: 'smtp.gmail.com:587'
+  smtp_from: 'samiabdul916@gmail.com'
+  smtp_auth_username: 'samiabdul916@gmail.com'
+  
+  # use and APp password here, not your actual login password
+  smtp_auth_password: 'kgar dqru dvui hzfi'
+  smtp_require_tls: true
+
+# The root route dictates where alerts are processed
+route:
+  group_by: ['alertname', 'cluster', 'service']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  # Send all alerts to this receiver by default
+  receiver: 'email-alerts'
+
+receivers:
+  - name: 'email-alerts'
+    email_configs: 
+    - to: 'sami.mlrit@gmail.com'
+      # Optional: Send a follow-up  email when an alert tranitions back to healthy
+      send_resolved: true
+      headers:
+        subject: '[Critical] {{ .CommonLabels.alertname }} on {{ .CommonLabels.instance }}'

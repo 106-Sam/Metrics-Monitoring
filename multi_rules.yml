@@ -16,12 +16,12 @@ groups:
         labels: 
           severity: warning
         annotations:
-          summary: "High CPU usage on {{ $labels.Instance }}"
-          description: "CPU usage is above 80% (current value: {{ $ $value | printf \"%.2f\" }}%."
+          summary: "High CPU usage on {{ $labels.instance }}"
+          description: "CPU usage is above 80% (current value: {{ $value | printf \"%.2f\" }}%."
 
       - alert: HighMemoryUsage
         expr: node_memory_MemAvailable_bytes / 1e6 < 200
-        for: 45s      # stress --vm 1 --vm-bytes 650M --vm-keep --timeout 150s
+        for: 45s
         labels:
           severity: warning
         annotations:
