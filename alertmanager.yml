@@ -7,14 +7,14 @@ global:
   smtp_auth_username: 'samiabdul916@gmail.com'
   
   # use and APp password here, not your actual login password
-  smtp_auth_password: 'YOUR_GMAIL_APP_PASSWORD'
+  smtp_auth_password: '<paste the generated password here>'
   smtp_require_tls: true
 
 # The root route dictates where alerts are processed
 route:
   group_by: ['alertname', 'cluster', 'service']
   group_wait: 30s
-  group_interval: 5m
+  group_interval: 5m                
   repeat_interval: 4h
   # Send all alerts to this receiver by default
   receiver: 'email-alerts'
