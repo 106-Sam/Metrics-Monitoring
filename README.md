@@ -96,14 +96,42 @@ The `App-Server` runs in a **private subnet** (with outbound internet via a NAT 
    ssh -i ~/.ssh/<KEY>.pem ubuntu@<APP_SERVER_PRIVATE_IP>
    ```
 
-2. **Download and run Node Exporter on the App Server:**
+2. **Download Node Exporter and run it as a systemd service on the App Server:**
+
+   Running it under systemd (like Prometheus above) means it restarts after a reboot or crash and its logs go to the journal, instead of dying with the SSH session:
+
    ```bash
    wget https://github.com/prometheus/node_exporter/releases/download/v1.13.1/node_exporter-1.13.1.linux-amd64.tar.gz
    tar -xvf node_exporter-1.13.1.linux-amd64.tar.gz
-   mv node_exporter-1.13.1.linux-amd64/ node_exporter/
-   cd node_exporter/
 
-   nohup ./node_exporter &
+   sudo useradd --no-create-home --shell /bin/false node_exporter
+   sudo cp node_exporter-1.13.1.linux-amd64/node_exporter /usr/local/bin/
+   sudo chown node_exporter:node_exporter /usr/local/bin/node_exporter
+   ```
+
+   Create `/etc/systemd/system/node_exporter.service`:
+
+   ```toml
+   [Unit]
+   Description=Prometheus Node Exporter
+   Wants=network-online.target
+   After=network-online.target
+
+   [Service]
+   User=node_exporter
+   Group=node_exporter
+   Type=simple
+   ExecStart=/usr/local/bin/node_exporter
+   Restart=on-failure
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   ```bash
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now node_exporter
+   sudo systemctl status node_exporter
    ```
 
 3. **Add the App Server target in `/etc/prometheus/prometheus.yml` (on Prometheus Server):**
@@ -133,7 +161,6 @@ Alertmanager is installed on the Prometheus Server (ensure inbound TCP port `909
    wget https://github.com/prometheus/alertmanager/releases/download/v0.35.1/alertmanager-0.35.1.linux-amd64.tar.gz
    tar -xvf alertmanager-0.35.1.linux-amd64.tar.gz
    mv alertmanager-0.35.1.linux-amd64/ alertmanager/
-   cd alertmanager/
    ```
 
 2. **Generate a Gmail App Password:**
@@ -144,17 +171,56 @@ Alertmanager is installed on the Prometheus Server (ensure inbound TCP port `909
    sudo apt update && sudo apt install msmtp msmtp-mta mailutils ca-certificates -y
    sudo update-ca-certificates
    ```
-   Create `/etc/msmtprc` (see [`msmtprc`](./msmtprc) in this repo) with `tls_trust_file /etc/ssl/certs/ca-certificates.crt` and your Gmail App Password, then set permissions:
+   Create `/etc/msmtprc` (see [`msmtprc`](./msmtprc) in this repo) with `tls_trust_file /etc/ssl/certs/ca-certificates.crt` and your Gmail App Password, then lock down the permissions. The file contains a credential, so it must not be world-readable (`644`), and the log must not be world-writable (`666`) — anyone on the machine could read the password or tamper with the log:
+
    ```bash
-   sudo chmod 644 /etc/msmtprc
+   sudo chown root:root /etc/msmtprc
+   sudo chmod 600 /etc/msmtprc
    sudo touch /var/log/msmtp.log
-   sudo chmod 666 /var/log/msmtp.log
+   sudo chown root:root /var/log/msmtp.log
+   sudo chmod 600 /var/log/msmtp.log
    ```
 
-4. **Configure `alertmanager.yml`:**
-   Update [`alertmanager.yml`](./alertmanager.yml) with your sender Gmail, recipient email, and generated App Password (`smtp_auth_password`), then start Alertmanager:
+   With `600` owned by root, only root-run `msmtp` (for example via `sudo`) can read the config. If you run `msmtp` as your regular user instead, put the config at `~/.msmtprc` with `chmod 600 ~/.msmtprc`.
+
+4. **Configure `alertmanager.yml` and run Alertmanager as a systemd service:**
+   Update [`alertmanager.yml`](./alertmanager.yml) with your sender Gmail, recipient email, and generated App Password (`smtp_auth_password`). Because that file also contains a credential, install it owned by a dedicated `alertmanager` user with `600` permissions, and run the service under systemd instead of `nohup`:
+
    ```bash
-   nohup ./alertmanager --config.file=alertmanager.yml &
+   sudo useradd --no-create-home --shell /bin/false alertmanager
+   sudo mkdir -p /etc/alertmanager /var/lib/alertmanager
+   sudo cp alertmanager/alertmanager /usr/local/bin/
+   sudo cp alertmanager.yml /etc/alertmanager/
+   sudo chown alertmanager:alertmanager /usr/local/bin/alertmanager
+   sudo chown -R alertmanager:alertmanager /etc/alertmanager /var/lib/alertmanager
+   sudo chmod 600 /etc/alertmanager/alertmanager.yml
+   ```
+
+   Create `/etc/systemd/system/alertmanager.service`:
+
+   ```toml
+   [Unit]
+   Description=Prometheus Alertmanager
+   Wants=network-online.target
+   After=network-online.target
+
+   [Service]
+   User=alertmanager
+   Group=alertmanager
+   Type=simple
+   ExecStart=/usr/local/bin/alertmanager \
+     --config.file=/etc/alertmanager/alertmanager.yml \
+     --storage.path=/var/lib/alertmanager/
+   Restart=on-failure
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   ```bash
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now alertmanager
+   sudo systemctl status alertmanager
    ```
 
 5. **Configure Alert Rules (`multi_rules.yml`):**
@@ -188,7 +254,7 @@ All three rules in [`multi_rules.yml`](./multi_rules.yml) can be tested directly
 
 | Alert Name | Condition | Test Command (on App Server) | Recovery |
 | :--- | :--- | :--- | :--- |
-| **`InstanceDown`** | `up == 0` for `1m` | `pkill node_exporter` | `cd ~/node_exporter && nohup ./node_exporter &` |
+| **`InstanceDown`** | `up == 0` for `1m` | `sudo systemctl stop node_exporter` | `sudo systemctl start node_exporter` |
 | **`HighCPULoad`** | `node_load1 > 1` for `45s` | `sudo apt install stress -y && stress --cpu 2 --timeout 120s` | Auto-resolves after timeout |
 | **`HighMemoryUsage`** | `node_memory_MemAvailable_bytes / 1e6 < 200` for `45s` | `stress --vm 1 --vm-bytes 600M --vm-keep --timeout 150s` | Auto-resolves after timeout |
 
