@@ -3,8 +3,8 @@ global:
   
   # The default SMTP server (smarthost) and sender information
   smtp_smarthost: 'smtp.gmail.com:587'
-  smtp_from: 'samiabdul916@gmail.com'
-  smtp_auth_username: 'samiabdul916@gmail.com'
+  smtp_from: '<sender@gmail.com>'
+  smtp_auth_username: '<sender@gmail.com>'
   
   # use and APp password here, not your actual login password
   smtp_auth_password: '<paste the generated password here>'
@@ -22,7 +22,7 @@ route:
 receivers:
   - name: 'email-alerts'
     email_configs: 
-    - to: 'sami.mlrit@gmail.com'
+    - to: '<recipient@gmail.com>'
       # Optional: Send a follow-up  email when an alert tranitions back to healthy
       send_resolved: true
       headers:
